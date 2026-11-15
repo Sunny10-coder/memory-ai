@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { firstUrl, languageName, speechCode } from "@/lib/memory/logic";
+import { firstUrl, classifySaved, languageName, speechCode } from "@/lib/memory/logic";
 import { useMemory } from "@/lib/memory/store";
 import type { AiLanguage } from "@/lib/memory/types";
 import { Screen } from "./bits";
@@ -375,6 +375,7 @@ export function CameraCapture() {
 
 export function ShareCapture() {
   const capture = useMemory((s) => s.capture);
+  const nav = useNav();
   const [body, setBody] = useState("");
   const [source, setSource] = useState("Chrome");
   const [files, setFiles] = useState<File[]>([]);
@@ -426,17 +427,26 @@ export function ShareCapture() {
           onSave={async () => {
             const image = files.find((file) => file.type.startsWith("image/"));
             const audio = files.find((file) => file.type.startsWith("audio/"));
-            await capture({
+            const sorted = classifySaved(body);
+            const id = await capture({
               kind: image && !body.trim() ? "image" : audio && !body.trim() ? "voice" : "share",
               body,
               sourceApp: source,
               sourceUrl: firstUrl(body),
               createdAt: files[0]?.lastModified || Date.now(),
+              collection: sorted.folder || undefined,
+              tags: sorted.tags,
               files: files.map((file) => ({
                 file,
                 role: file.type.startsWith("audio/") ? "audio" : file.type.startsWith("image/") ? "original" : "file",
               })),
             });
+            const collectionId = useMemory.getState().memories.find((m) => m.id === id)?.collectionIds.at(-1);
+            if (collectionId) {
+              nav.back();
+              nav.push({ t: "collection", id: collectionId });
+              return "stay";
+            }
           }}
         />
       </div>
@@ -451,7 +461,7 @@ function SaveButton({
 }: {
   label: string;
   disabled?: boolean;
-  onSave: () => Promise<void>;
+  onSave: () => Promise<void | "stay">;
 }) {
   const { back } = useNav();
   const [busy, setBusy] = useState(false);
@@ -463,7 +473,9 @@ function SaveButton({
       onClick={() => {
         setBusy(true);
         void onSave()
-          .then(() => back())
+          .then((result) => {
+            if (result !== "stay") back();
+          })
           .catch(() => useMemory.getState().flash("Could not save"))
           .finally(() => setBusy(false));
       }}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { classifySaved, firstUrl } from "@/lib/memory/logic";
 import { useMemory } from "@/lib/memory/store";
 import {
   CameraIcon,
@@ -36,6 +37,7 @@ export function MemoryApp() {
   const allowCloud = useMemory((s) => s.allowCloud);
   const softDelete = useMemory((s) => s.softDelete);
   const kick = useMemory((s) => s.kick);
+  const capture = useMemory((s) => s.capture);
   const [stack, setStack] = useState<Frame[]>([{ t: "home" }]);
   const [menu, setMenu] = useState<"plus" | "more" | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -63,6 +65,31 @@ export function MemoryApp() {
       window.removeEventListener("offline", down);
     };
   }, [hydrate, kick]);
+
+  useEffect(() => {
+    if (!unlocked) return;
+    const onShare = (event: Event) => {
+      const text = String((event as CustomEvent<{ text?: string }>).detail?.text ?? "").trim();
+      if (!text) return;
+      const sorted = classifySaved(text);
+      void capture({
+        kind: "share",
+        body: text,
+        sourceApp: "Share",
+        sourceUrl: firstUrl(text),
+        collection: sorted.folder || undefined,
+        tags: sorted.tags,
+      }).then((id) => {
+        if (!id) return;
+        const collectionId = useMemory.getState().memories.find((m) => m.id === id)?.collectionIds.at(-1);
+        if (!collectionId) return;
+        setMenu(null);
+        setStack((current) => [...current, { t: "collection", id: collectionId }]);
+      });
+    };
+    window.addEventListener("memory-share", onShare);
+    return () => window.removeEventListener("memory-share", onShare);
+  }, [unlocked, capture]);
 
   function push(next: Frame) {
     setMenu(null);

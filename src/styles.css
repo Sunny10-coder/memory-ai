@@ -86,7 +86,7 @@
   flex: 1;
   overflow-x: hidden;
   overflow-y: auto;
-  padding-bottom: 116px;
+  padding-bottom: 28px;
 }
 
 .scroll.plain { padding-bottom: 28px; }
@@ -376,17 +376,18 @@
   font-weight: 500;
 }
 
-.dock {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 15;
+.top-search {
+  margin: 2px 16px 8px;
+  height: 46px;
+  border-radius: 999px;
+  background: var(--color-search);
+  color: var(--color-hint);
   display: flex;
-  justify-content: center;
-  padding: 12px 36px calc(16px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--color-canvas) 88%, transparent) 28%, var(--color-canvas));
-  pointer-events: none;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .search-pill {

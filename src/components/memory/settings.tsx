@@ -15,8 +15,8 @@ const LANGS: { id: AiLanguage; label: string }[] = [
   { id: "ar", label: "Arabic" },
 ];
 
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"];
-const NVIDIA_MODELS = ["meta/llama-3.3-70b-instruct", "meta/llama-3.2-90b-vision-instruct"];
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-4-argon"];
+const NVIDIA_MODELS = ["nvidia/nemotron-3-super-120b-a12b"];
 
 export function SettingsView() {
   const nav = useNav();

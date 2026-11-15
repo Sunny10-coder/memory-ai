@@ -27,7 +27,7 @@ type AiInput = {
 
 const ANALYSE = `You organise one personal memory for a private notes app. Use only the provided content. Never invent facts, names, dates, phone numbers, or places. If image text is visible, copy it into ocr exactly. Reply with JSON only:
 {"title":"","summary":"","tags":[],"language":"en","collection":"Personal","ocr":""}
-title is at most 8 words. summary is one or two sentences. tags has 3 to 6 short keywords. collection is exactly one of: Personal, Work, Travel, Family, Documents, Shopping, Ideas, Learning, Entertainment. language is en, ml, hi, ta, or ar.`;
+title is at most 8 words. summary is one or two sentences. tags has 3 to 6 short keywords and should include fitting labels such as productivity, app development, tool, promo, or movie. collection is exactly one of: Personal, Work, Travel, Family, Documents, Shopping, Ideas, Learning, Entertainment, GitHub, Promo, Movie watchlist, Tools, Productivity, Instagram. language is en, ml, hi, ta, or ar.`;
 
 const CHAT = `You are Memory, a private assistant. Answer using only the numbered memories. If they do not contain the answer, say you cannot find that in saved memories. Never invent memories or details. Cite memory numbers like [1]. Do not claim you changed or deleted anything. Keep the reply short.`;
 
@@ -43,8 +43,8 @@ function asInput(input: unknown): AiInput {
     language: String(value.language ?? "match").slice(0, 16),
     geminiKey: String(value.geminiKey ?? "").slice(0, 256),
     nvidiaKey: String(value.nvidiaKey ?? "").slice(0, 256),
-    geminiModel: String(value.geminiModel || "gemini-2.5-flash").slice(0, 80),
-    nvidiaModel: String(value.nvidiaModel || "meta/llama-3.3-70b-instruct").slice(0, 120),
+    geminiModel: String(value.geminiModel || "gemini-3.5-flash-lite").slice(0, 80),
+    nvidiaModel: String(value.nvidiaModel || "nvidia/nemotron-3-super-120b-a12b").slice(0, 120),
     imageBase64: String(value.imageBase64 ?? "").slice(0, 180000),
     imageMime: String(value.imageMime || "image/jpeg").slice(0, 40),
     question: String(value.question ?? "").slice(0, 1000),
@@ -156,18 +156,9 @@ async function callGemini(data: AiInput): Promise<AiResult> {
 
 async function callNvidia(data: AiInput): Promise<AiResult> {
   if (!data.nvidiaKey) return fail("nvidia", "Add an NVIDIA API key in AI provider settings.", false);
-  const model =
-    data.imageBase64 && data.task === "analyse" && !data.nvidiaModel.includes("vision")
-      ? "meta/llama-3.2-90b-vision-instruct"
-      : data.nvidiaModel;
+  const model = data.nvidiaModel;
   const text = userPrompt(data);
-  const content: unknown =
-    data.imageBase64 && data.task === "analyse"
-      ? [
-          { type: "text", text },
-          { type: "image_url", image_url: { url: `data:${data.imageMime};base64,${data.imageBase64}` } },
-        ]
-      : text;
+  const content: unknown = text;
   const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(30000),

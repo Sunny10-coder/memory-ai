@@ -72,6 +72,12 @@ export function HomeView({
           )}
         </div>
       </header>
+      {!selecting ? (
+        <button className="top-search" onClick={() => nav.push({ t: "search" })}>
+          <SearchIcon />
+          <span>Search</span>
+        </button>
+      ) : null}
       <div className="scroll">
         {alive.length === 0 ? (
           <div className="empty">
@@ -174,49 +180,7 @@ export function HomeView({
           </>
         )}
       </div>
-      {alive.length === 0 ? <div className="empty-fade" aria-hidden /> : null}
-      {!selecting ? (
-        <div className="dock">
-          <div className="search-pill">
-            <button
-              style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minHeight: 44 }}
-              onClick={() => nav.push({ t: "search" })}
-            >
-              <SearchIcon />
-              <span>Search</span>
-            </button>
-            <MicButton />
-          </div>
-        </div>
-      ) : null}
     </>
-  );
-}
-
-function MicButton() {
-  const nav = useNav();
-  const voiceShortcut = useMemory((s) => s.prefs.voiceShortcut);
-  return (
-    <button
-      className="icon-btn"
-      aria-label={voiceShortcut ? "Voice. Hold for a voice note" : "Voice search"}
-      onClick={() => nav.push({ t: "search" })}
-      onContextMenu={(event) => event.preventDefault()}
-      onPointerDown={(event) => {
-        if (!voiceShortcut) return;
-        const target = event.currentTarget;
-        const timer = window.setTimeout(() => nav.push({ t: "voice" }), 480);
-        const up = () => {
-          window.clearTimeout(timer);
-          target.removeEventListener("pointerup", up);
-          target.removeEventListener("pointerleave", up);
-        };
-        target.addEventListener("pointerup", up);
-        target.addEventListener("pointerleave", up);
-      }}
-    >
-      <MicIcon />
-    </button>
   );
 }
 

@@ -43,6 +43,8 @@ export type CaptureInput = {
   createdAt?: number;
   files?: CaptureFile[];
   editingId?: string;
+  collection?: string;
+  tags?: string[];
 };
 
 type MemoryStore = {
@@ -333,7 +335,7 @@ export const useMemory = create<MemoryStore>((set, get) => {
         ...fresh,
         title: parsed.title,
         summary: parsed.summary || fresh.summary,
-        tags: parsed.tags.length ? parsed.tags : fresh.tags,
+        tags: [...new Set([...(parsed.tags.length ? parsed.tags : []), ...fresh.tags])].slice(0, 8),
         language: parsed.language || fresh.language,
         ocr: parsed.ocr || fresh.ocr,
         collectionIds,
@@ -440,24 +442,34 @@ export const useMemory = create<MemoryStore>((set, get) => {
         ]);
         const now = Date.now();
         const kept: Memory[] = [];
+        const prefsLive = {
+          ...prefs,
+          geminiModel: /gemini-(1\.|2\.)/.test(prefs.geminiModel) ? "gemini-3.5-flash-lite" : prefs.geminiModel,
+          nvidiaModel: /llama-3|nemotron-nano|nv-embed/.test(prefs.nvidiaModel)
+            ? "nvidia/nemotron-3-super-120b-a12b"
+            : prefs.nvidiaModel,
+        };
+        if (prefsLive.geminiModel !== prefs.geminiModel || prefsLive.nvidiaModel !== prefs.nvidiaModel) {
+          await savePrefs(prefsLive);
+        }
         for (const memory of memories) {
-          if (memory.deletedAt && prefs.recycleBin && isRecycleExpired(memory.deletedAt, now)) {
+          if (memory.deletedAt && prefsLive.recycleBin && isRecycleExpired(memory.deletedAt, now)) {
             for (const attachment of memory.attachments) await db.deleteBlob(attachment.id);
             await db.deleteMemory(memory.id);
             continue;
           }
           kept.push(memory);
         }
-        document.documentElement.dataset.theme = prefs.theme;
+        document.documentElement.dataset.theme = prefsLive.theme;
         set({
           ready: true,
           memories: kept.sort((a, b) => b.createdAt - a.createdAt),
           collections: collections.sort((a, b) => b.createdAt - a.createdAt),
           chats: chats.sort((a, b) => a.createdAt - b.createdAt),
-          prefs,
+          prefs: prefsLive,
           secrets,
           searches: searches ?? [],
-          unlocked: !prefs.pinHash,
+          unlocked: !prefsLive.pinHash,
         });
         window.setInterval(() => void pump(), 8000);
         window.addEventListener("online", () => void pump());
@@ -487,6 +499,7 @@ export const useMemory = create<MemoryStore>((set, get) => {
       const body = [input.body?.trim() ?? "", extraText].filter(Boolean).join("\n\n").slice(0, 20000);
       const filename = files[0]?.file.name ?? "";
       const local = localAnalyse({ text: body, kind: input.kind, filename });
+      const tags = [...new Set([...(input.tags ?? []), ...local.tags])].slice(0, 8);
       const attachments: Memory["attachments"] = [];
       let thumbId: string | null = null;
       for (const item of files) {
@@ -539,6 +552,7 @@ export const useMemory = create<MemoryStore>((set, get) => {
           thumbId: thumbId ?? existing.thumbId,
           contentHash: hash,
           title: existing.title || local.title,
+          tags,
         };
         await writeMemory(edited);
         void analyse(edited.id);
@@ -550,7 +564,7 @@ export const useMemory = create<MemoryStore>((set, get) => {
             title: local.title,
             body,
             summary: local.summary,
-            tags: local.tags,
+            tags,
             language: local.language,
             ocr: "",
             collectionIds: [],
@@ -579,6 +593,13 @@ export const useMemory = create<MemoryStore>((set, get) => {
         const collectionId = await ensureCollection(local.collection, true, cover);
         if (collectionId && !base.collectionIds.includes(collectionId)) {
           await writeMemory({ ...base, collectionIds: [...base.collectionIds, collectionId] });
+        }
+      }
+      if (input.collection) {
+        const current = get().memories.find((m) => m.id === base.id) ?? base;
+        const named = await ensureCollection(input.collection, true, current.thumbId ? current.id : null);
+        if (named && !current.collectionIds.includes(named)) {
+          await writeMemory({ ...current, collectionIds: [...current.collectionIds, named] });
         }
       }
       void analyse(base.id);

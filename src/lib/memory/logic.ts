@@ -10,6 +10,12 @@ export const COLLECTION_NAMES = [
   "Ideas",
   "Learning",
   "Entertainment",
+  "GitHub",
+  "Promo",
+  "Movie watchlist",
+  "Tools",
+  "Productivity",
+  "Instagram",
 ] as const;
 
 export const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -58,6 +64,48 @@ export function suggestCollection(text: string): { name: string; confident: bool
   return { name: "Personal", confident: false };
 }
 
+export function classifySaved(text: string): { folder: string; tags: string[]; confident: boolean } {
+  const low = text.toLowerCase();
+  let host = "";
+  try {
+    const url = firstUrl(text);
+    host = url ? new URL(url).hostname.replace(/^www\./, "") : "";
+  } catch {
+    host = "";
+  }
+  const hit = (folder: string, tags: string[]) => ({ folder, tags, confident: true });
+  if (host === "github.com" || host.endsWith(".github.com") || /\bgithub\b/.test(low)) {
+    return hit("GitHub", ["app development", "tool", "productivity"]);
+  }
+  if (/\b(promo|promotion|discount|coupon|voucher|% off|%\s*off)\b/.test(low)) {
+    return hit("Promo", ["promo", "shopping"]);
+  }
+  if (
+    /(^|\.)((youtube\.com)|(youtu\.be)|(netflix\.com)|(imdb\.com))$/.test(host) ||
+    /\b(movie|film|watchlist|trailer|cinema)\b/.test(low)
+  ) {
+    return hit("Movie watchlist", ["movie", "watchlist", "entertainment"]);
+  }
+  if (
+    /\b(toolkit|sdk|cli|plugin|framework|tool)\b/.test(low) ||
+    /(^|\.)((npmjs\.com)|(pypi\.org))$/.test(host)
+  ) {
+    return hit("Tools", ["tool", "app development", "productivity"]);
+  }
+  if (/\b(app development|developer|coding|react native)\b/.test(low)) {
+    return hit("Tools", ["app development", "productivity"]);
+  }
+  if (/\bproductivity\b/.test(low)) return hit("Productivity", ["productivity"]);
+  const suggested = suggestCollection(text);
+  if (suggested.confident) return { folder: suggested.name, tags: [suggested.name.toLowerCase()], confident: true };
+  if (host) {
+    const brand = host.split(".")[0] || "Links";
+    const folder = brand.charAt(0).toUpperCase() + brand.slice(1);
+    return { folder, tags: ["link"], confident: true };
+  }
+  return { folder: "", tags: [], confident: false };
+}
+
 export function canonicalCollection(name: string): string {
   return suggestCollection(name).confident
     ? suggestCollection(name).name
@@ -102,8 +150,9 @@ export function localAnalyse(input: {
 }): Analysis {
   const text = input.text.trim();
   const language = detectLanguage(text);
+  const sorted = classifySaved(`${text} ${input.filename ?? ""}`);
   const suggestion = suggestCollection(`${text} ${input.filename ?? ""}`);
-  const tags = keywords(text);
+  const tags = [...new Set([...sorted.tags, ...keywords(text)])].slice(0, 8);
   const line = text
     .split(/\n/)
     .map((s) => s.trim())
@@ -127,7 +176,7 @@ export function localAnalyse(input: {
     summary,
     tags,
     language,
-    collection: suggestion.confident ? suggestion.name : "",
+    collection: sorted.confident ? sorted.folder : suggestion.confident ? suggestion.name : "",
     ocr: "",
   };
 }

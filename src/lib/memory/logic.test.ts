@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   RETENTION_MS,
+  classifySaved,
   canonicalCollection,
   cosine,
   detectLanguage,
@@ -75,6 +76,18 @@ describe("memory logic", () => {
     });
     assert.equal(result.title, "Buy oat milk and coffee");
     assert.equal(result.collection, "Shopping");
+  });
+
+  it("files a github link, promo, movie and tool into their own folders", () => {
+    const repo = classifySaved("Check https://github.com/vitejs/vite");
+    assert.equal(repo.folder, "GitHub");
+    assert.ok(repo.tags.includes("app development"));
+    assert.ok(repo.tags.includes("productivity"));
+    assert.equal(classifySaved("Weekend promo code, 50% off").folder, "Promo");
+    assert.equal(classifySaved("Save this movie trailer for Friday").folder, "Movie watchlist");
+    const tool = classifySaved("A CLI tool for the build");
+    assert.equal(tool.folder, "Tools");
+    assert.ok(tool.tags.includes("app development"));
   });
 
   it("only auto-collects when a category is confident", () => {
