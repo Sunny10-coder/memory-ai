@@ -1,3 +1,5 @@
+import { isGenericTitle, parsePage } from "./logic.ts";
+
 type Provider = "grok" | "gemini" | "nvidia";
 
 export type AiResult = {
@@ -27,7 +29,7 @@ type AiInput = {
 
 const ANALYSE = `You organise one personal memory for a private notes app. Use only the provided content. Never invent facts, names, dates, phone numbers, or places. If image text is visible, copy it into ocr exactly. Reply with JSON only:
 {"title":"","summary":"","tags":[],"language":"en","collection":"Personal","ocr":""}
-title is at most 8 words. summary is one or two sentences. tags has 3 to 6 short keywords and should include fitting labels such as productivity, app development, tool, promo, or movie. collection is exactly one of: Personal, Work, Travel, Family, Documents, Shopping, Ideas, Learning, Entertainment, GitHub, Promo, Movie watchlist, Tools, Productivity, Instagram. language is en, ml, hi, ta, or ar.`;
+title is at most 8 words and names the actual subject, never the app it was shared from. summary is one or two sentences: what this is, then the practical use cases. tags has 3 to 6 short keywords and should include fitting labels such as productivity, app development, tool, promo, or movie. collection is exactly one of: Personal, Work, Travel, Family, Documents, Shopping, Ideas, Learning, Entertainment, GitHub, Promo, Movie watchlist, Tools, Productivity, Instagram. language is en, ml, hi, ta, or ar. Never use titles like "Instagram link", "Instagram Reel Share", or "Shared link".`;
 
 const CHAT = `You are Memory, a private assistant. Answer using only the numbered memories. If they do not contain the answer, say you cannot find that in saved memories. Never invent memories or details. Cite memory numbers like [1]. Do not claim you changed or deleted anything. Keep the reply short.`;
 
@@ -75,6 +77,28 @@ function clipError(status: number, body: string): string {
 
 export async function aiStatus() {
   return { grok: false };
+}
+
+async function fetchHtml(url: string): Promise<string> {
+  const res = await fetch(url, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: "text/html" },
+  });
+  if (!res.ok) return "";
+  return (await res.text()).slice(0, 250000);
+}
+
+export async function readLink(input: { data: { url: string } }): Promise<{ title: string; description: string }> {
+  const url = String(input.data?.url ?? "").trim().slice(0, 500);
+  if (!/^https?:\/\//i.test(url)) return { title: "", description: "" };
+  let page = parsePage(await fetchHtml(url));
+  if (isGenericTitle(page.title) && /instagram\.com\/(reel|p|tv)\//i.test(url)) {
+    const embed = url.replace(/\/?(?:\?.*)?$/, "/embed/captioned/");
+    const extra = parsePage(await fetchHtml(embed));
+    if (!isGenericTitle(extra.title) || (extra.description && !page.description)) page = extra;
+  }
+  return { title: page.title, description: page.description };
 }
 
 export async function runAi(input: { data: unknown }): Promise<AiResult> {

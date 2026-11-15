@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { runAi, aiStatus, type AiResult } from "./ai.functions.ts";
+import { runAi, aiStatus, readLink, type AiResult } from "./ai.functions.ts";
 import {
   blobUrl,
   db,
@@ -15,7 +15,10 @@ import {
   EMBED_MODEL,
   embed,
   estimateTokens,
+  firstUrl,
   formatWhen,
+  isGenericSummary,
+  isGenericTitle,
   isRecycleExpired,
   localAnalyse,
   parseModelJson,
@@ -230,9 +233,45 @@ export const useMemory = create<MemoryStore>((set, get) => {
     await writeMemory(next);
   }
 
+  async function attachLink(memory: Memory): Promise<Memory> {
+    const url = memory.sourceUrl || firstUrl(memory.body);
+    if (!url || memory.body.includes("Title:")) return memory;
+    try {
+      const meta = await readLink({ data: { url } });
+      if (!meta.title && !meta.description) return memory;
+      if (isGenericTitle(meta.title) && isGenericTitle(meta.description || meta.title)) return memory;
+      const note = [
+        meta.title ? `Title: ${meta.title}` : "",
+        meta.description ? `About: ${meta.description}` : "",
+        `Link: ${url}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const body = `${note}\n\n${memory.body}`.slice(0, 20000);
+      const local = localAnalyse({ text: body, kind: memory.kind });
+      const next: Memory = {
+        ...memory,
+        body,
+        sourceUrl: memory.sourceUrl || url,
+        title: !isGenericTitle(local.title) ? local.title : memory.title,
+        summary:
+          !isGenericSummary(local.summary) && (isGenericTitle(memory.title) || isGenericSummary(memory.summary))
+            ? local.summary
+            : memory.summary,
+        tags: [...new Set([...local.tags, ...memory.tags])].slice(0, 8),
+        updatedAt: Date.now(),
+      };
+      await writeMemory(next);
+      return next;
+    } catch {
+      return memory;
+    }
+  }
+
   async function analyse(id: string) {
-    const current = get().memories.find((m) => m.id === id);
+    let current = get().memories.find((m) => m.id === id);
     if (!current || current.deletedAt) return;
+    current = await attachLink(current);
     const prefs = get().prefs;
     if (!prefs.memoryAssist) {
       await finishLocal(current, Boolean(localAnalyse({ text: current.body, kind: current.kind }).collection));
@@ -333,8 +372,9 @@ export const useMemory = create<MemoryStore>((set, get) => {
           : fresh.collectionIds;
       const next: Memory = {
         ...fresh,
-        title: parsed.title,
-        summary: parsed.summary || fresh.summary,
+        title: isGenericTitle(parsed.title) && !isGenericTitle(fresh.title) ? fresh.title : parsed.title,
+        summary:
+          isGenericSummary(parsed.summary) && !isGenericSummary(fresh.summary) ? fresh.summary : parsed.summary || fresh.summary,
         tags: [...new Set([...(parsed.tags.length ? parsed.tags : []), ...fresh.tags])].slice(0, 8),
         language: parsed.language || fresh.language,
         ocr: parsed.ocr || fresh.ocr,
@@ -473,6 +513,11 @@ export const useMemory = create<MemoryStore>((set, get) => {
         });
         window.setInterval(() => void pump(), 8000);
         window.addEventListener("online", () => void pump());
+        for (const memory of kept) {
+          if (!memory.deletedAt && isGenericTitle(memory.title) && firstUrl(`${memory.body}\n${memory.sourceUrl}`)) {
+            void analyse(memory.id);
+          }
+        }
       } catch {
         booted = false;
         set({ ready: true });

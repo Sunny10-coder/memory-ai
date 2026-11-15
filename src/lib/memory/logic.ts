@@ -153,24 +153,31 @@ export function localAnalyse(input: {
   const sorted = classifySaved(`${text} ${input.filename ?? ""}`);
   const suggestion = suggestCollection(`${text} ${input.filename ?? ""}`);
   const tags = [...new Set([...sorted.tags, ...keywords(text)])].slice(0, 8);
+  const titled = text.match(/^Title:\s*(.+)$/m)?.[1]?.trim() ?? "";
+  const about = text.match(/^About:\s*(.+)$/m)?.[1]?.trim() ?? "";
   const line = text
     .split(/\n/)
     .map((s) => s.trim())
-    .find((s) => s.length > 2);
+    .find((s) => s.length > 2 && !/^https?:\/\//i.test(s) && !/^(title|about|link):/i.test(s));
   let title = "";
-  if (line) title = clipWords(line, 8);
+  if (titled && !isGenericTitle(titled)) title = clipWords(cleanLinkTitle(titled), 10);
+  else if (about && !isGenericTitle(about)) title = clipWords(cleanLinkTitle(about.split(/[.!?]/)[0] ?? about), 10);
+  else if (line && !isGenericTitle(line)) title = clipWords(line, 8);
   else if (input.filename) title = input.filename.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ");
   else if (input.kind === "voice") title = "Voice note";
   else if (input.kind === "image" || input.kind === "camera") title = "Photo";
   else if (input.kind === "file") title = "File";
   else title = "Memory";
-  const summary = line
-    ? clip(text, 160)
-    : input.kind === "voice"
-      ? "Audio saved on this device."
-      : input.kind === "image" || input.kind === "camera"
-        ? "Image saved on this device."
-        : "Saved on this device.";
+  const use = useCase(sorted.confident ? sorted.folder : suggestion.name);
+  const summary = about
+    ? clip(`${about}${use ? ` ${use}` : ""}`, 220)
+    : line && !isGenericTitle(line)
+      ? clip(line, 160)
+      : input.kind === "voice"
+        ? "Audio saved on this device."
+        : input.kind === "image" || input.kind === "camera"
+          ? "Image saved on this device."
+          : "Saved on this device.";
   return {
     title,
     summary,
@@ -441,6 +448,63 @@ export function estimateTokens(text: string): number {
 export function firstUrl(text: string): string {
   const match = text.match(/https?:\/\/[^\s)]+/);
   return match?.[0] ?? "";
+}
+
+export function isGenericTitle(title: string): boolean {
+  const clean = title.trim();
+  if (!clean || /^https?:/i.test(clean)) return true;
+  return /^(instagram|facebook|tiktok|youtube|twitter|shared|share|reel|link|memory)(\b|[\s|•:-])/i.test(clean) &&
+    clean.split(/\s+/).length <= 6;
+}
+
+export function isGenericSummary(text: string): boolean {
+  return /shared .{0,40}link|instagram reel|saved on this device/i.test(text) && text.length < 140;
+}
+
+export function cleanLinkTitle(title: string): string {
+  return title
+    .replace(/\s*[|•·]\s*Instagram.*$/i, "")
+    .replace(/\s+on Instagram:?\s*/i, " ")
+    .replace(/^Instagram\s*[|•:-]\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function decodeEntities(value: string): string {
+  return value
+    .replace(/&/g, "&")
+    .replace(/"/g, '"')
+    .replace(/&#39;|'/g, "'")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
+
+export function parsePage(html: string): { title: string; description: string } {
+  const meta = (key: string) => {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const tags = html.match(/<meta\b[^>]*>/gi) ?? [];
+    const tag = tags.find((item) => new RegExp(`(?:property|name)\\s*=\\s*["']${escaped}["']`, "i").test(item));
+    const content = tag?.match(/content\s*=\s*["']([^"']*)["']/i)?.[1] ?? "";
+    return decodeEntities(content).replace(/\s+/g, " ").trim();
+  };
+  const rawTitle = decodeEntities(html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  let title = cleanLinkTitle(meta("og:title") || meta("twitter:title") || rawTitle);
+  const description = cleanLinkTitle(meta("og:description") || meta("twitter:description") || meta("description"));
+  if (isGenericTitle(title) && description && !isGenericTitle(description)) {
+    title = cleanLinkTitle(description.split(/[.!?]/)[0] ?? description);
+  }
+  return { title: title.slice(0, 140), description: description.slice(0, 500) };
+}
+
+function useCase(folder: string): string {
+  if (folder === "GitHub") return "Use it as a reference when building or reviewing an app.";
+  if (folder === "Tools") return "Use it when you need that tool for app development or daily work.";
+  if (folder === "Promo") return "Use it when you want to claim the offer.";
+  if (folder === "Movie watchlist") return "Keep it here to watch later.";
+  if (folder === "Productivity") return "Use it to get more done.";
+  return "";
 }
 
 export function providerChain(
