@@ -79,6 +79,12 @@ describe("memory logic", () => {
     assert.equal(result.collection, "Shopping");
   });
 
+  it("decodes named HTML entities in page titles", () => {
+    const page = parsePage("<title>Tom &amp; Jerry &quot;Best&quot; &apos;90s &lt;3 &gt;2</title>");
+    assert.equal(page.title, "Tom & Jerry \"Best\" '90s <3 >2");
+    assert.equal(parsePage("<title>&amp;quot;&#39;&#x27;</title>").title, "&quot;''");
+  });
+
   it("names a link from the page title and its use", () => {
     const page = parsePage(
       '<html><title>Instagram</title><meta property="og:title" content="50 Claude animations. FREE 3D included" /><meta property="og:description" content="A pack of Claude animations for product videos." /></html>',
