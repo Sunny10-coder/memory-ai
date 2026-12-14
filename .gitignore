@@ -3,3 +3,10 @@ dist
 android
 .DS_Store
 *.apk
+.env
+.env.*
+!.env.example
+*.local
+coverage
+.vite
+npm-debug.log*
