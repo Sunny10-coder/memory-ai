@@ -1,6 +1,10 @@
 # Contributing to Memory AI
 
-Memory AI is a local-first notes app. Memories, files, and API keys stay in IndexedDB on the device unless the user turns on cloud processing. Changes should keep that boundary obvious.
+Memory AI stores memories, files, collections, chats, and API keys in IndexedDB on the device. That storage is separate from what the app sends on the network.
+
+A shared http(s) link is fetched from the device to read the page title before cloud consent is checked (`attachLink` in `src/lib/memory/store.tsx`). The page also loads Roboto from Google Fonts. Gemini and NVIDIA run after cloud processing is allowed. Tapping Test on a provider sends that provider's saved key even when cloud processing is off (`testProvider` in the same file).
+
+Changes should keep those boundaries obvious.
 
 ## Setup
 

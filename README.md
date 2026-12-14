@@ -17,12 +17,12 @@ The debug APK is attached to [Releases](https://github.com/Sunny10-coder/memory-
 - Open a memory to see related notes, image text returned by a cloud analysis, a reminder, and a rough token estimate.
 - Soft-delete into a recycle bin for 30 days, or delete immediately when the bin is off.
 - Lock the app with a PIN (PBKDF2). Encrypt a `.mia` backup with a passphrase you choose (AES-GCM). Gemini and NVIDIA keys are encrypted in the same database.
-- On the Android build, accept shared text from other apps. A shared http(s) link is fetched so the title can come from the page instead of the site name.
+- On the Android build, accept shared text from other apps. A shared http(s) link is fetched from the device before cloud consent is checked, so the title can come from the page instead of the site name.
 - Switch between dark and light. Choose an AI language of English, Malayalam, Hindi, Tamil, Arabic, or "match the content".
 
 Grok is listed as a provider and is the default, but this build has no built-in Grok key. With automatic fallback on, a saved Gemini or NVIDIA key is used next, and otherwise the on-device title is kept.
 
-The page loads Roboto from Google Fonts. Memory contents are not sent there.
+The page loads Roboto from Google Fonts. Memory contents are not sent there. Tapping Test on a provider sends that provider's saved key even when cloud processing is off.
 
 ## Tech stack
 
