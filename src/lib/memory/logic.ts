@@ -471,14 +471,14 @@ export function cleanLinkTitle(title: string): string {
 }
 
 function decodeEntities(value: string): string {
-  return value
-    .replace(/&/g, "&")
-    .replace(/"/g, '"')
-    .replace(/&#39;|'/g, "'")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
+  // Decode named entities, then numeric ones.
+  // Decode &amp; last so an escaped entity is not decoded twice.
+    const named: Record<string, string> = { quot: '"', apos: "'", lt: "<", gt: ">" };
+    return value
+    .replace(/&(quot|apos|lt|gt);/g, (_, name) => named[name] ?? _)
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&amp;/g, "&");
 }
 
 export function parsePage(html: string): { title: string; description: string } {
